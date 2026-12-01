@@ -77,16 +77,24 @@ function span(source, start, end, replacement) {
     throw new Error('Kontrak fungsi build berubah: ' + start);
   return source.slice(0, a) + replacement + source.slice(b);
 }
+function sourceVersion(source) {
+  const match = source.match(/^const APP_VERSION='(\d+\.\d+\.\d+)';/m);
+  if (!match) throw new Error('Versi sumber frontend tidak dikenali.');
+  return match[1];
+}
 function transformApp(source) {
+  const version = sourceVersion(source);
+  const buildDeclaration = source.match(/^const APP_BUILD='[^']+';/m)?.[0];
+  if (!buildDeclaration) throw new Error('Build sumber frontend tidak dikenali.');
   source = once(
     source,
-    "const APP_VERSION='1.36.0';",
+    `const APP_VERSION='${version}';`,
     "const APP_VERSION='1.36.1-nimbus';",
   );
   source = once(
     source,
-    "const APP_BUILD='2026-11-07.1';",
-    "const APP_BUILD='2026-11-26.nimbus.1';",
+    buildDeclaration,
+    "const APP_BUILD='2026-12-02.nimbus.2';",
   );
   source = source.replace(
     /const CORE_FALLBACK_URL='https:\/\/script\.google\.com[^']+';/,
@@ -220,7 +228,8 @@ function copy(source, target) {
 }
 function build() {
   const assets = [...publicFiles, ...publicDirs.flatMap(files)];
-  const app = transformApp(fs.readFileSync(path.join(root, 'app.js'), 'utf8'));
+  const source = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  const version = sourceVersion(source), app = transformApp(source);
   fs.rmSync(output, { recursive: true, force: true });
   fs.mkdirSync(path.join(output, 'public'), { recursive: true });
   for (const name of [
@@ -248,11 +257,11 @@ function build() {
   );
   index = once(
     index,
-    '<script src="./app.js?v=1.36.0"></script>',
+    `<script src="./app.js?v=${version}"></script>`,
     '<script src="./nimbus-client.js?v=1.36.1-nimbus"></script>\n<script src="./app.js?v=1.36.1-nimbus"></script>',
   );
   index = index.replace(
-    'href="./app.js?v=1.36.0"',
+    `href="./app.js?v=${version}"`,
     'href="./app.js?v=1.36.1-nimbus"',
   );
   fs.writeFileSync(path.join(output, 'public', 'index.html'), index);
@@ -262,9 +271,9 @@ function build() {
   );
   let sw = fs.readFileSync(path.join(output, 'public', 'sw.js'), 'utf8');
   sw = sw
-    .replaceAll('mwg-shell-v1.36.0', 'mwg-shell-v1.36.1-nimbus')
+    .replaceAll(`mwg-shell-v${version}`, 'mwg-shell-v1.36.1-nimbus')
     .replaceAll(
-      "'./app.js?v=1.36.0'",
+      `'./app.js?v=${version}'`,
       "'./app.js?v=1.36.1-nimbus','./nimbus-client.js?v=1.36.1-nimbus'",
     );
   sw = once(
